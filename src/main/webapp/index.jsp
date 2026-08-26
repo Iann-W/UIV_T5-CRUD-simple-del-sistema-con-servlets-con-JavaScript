@@ -1,77 +1,115 @@
 <%@ page import="mx.edu.utez.registropersona.model.Persona" %>
 <%@ page import="java.util.List" %>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%
+    if (session.getAttribute("personas") == null) {
+        response.sendRedirect("persona");
+        return;
+    }
+%>
 <!doctype html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>Formulario de registro</title>
+    <title>Gestión de Personas</title>
     <link href="assets/css/bootstrap.css" rel="stylesheet">
 </head>
 <body>
-    <main>
+    <main class="container mt-4">
+        <h2>CRUD de Personas</h2>
+        <div class="row mt-3">
+            <div class="col-md-4">
+                <form class="card p-3" action="persona" method="post" id="personaForm">
+                    <input type="hidden" name="action" id="action" value="create">
 
-        <div class="container">
-            <div class="row">
-                <div class="col">
-                    <form class="form-control" action="persona" method="post">
-                        <label class="form-label" for="nombre">nombre:</label>
-                        <input class="form-control"  type="text" name="nombre" id="nombre" required>
-                        <br>
-                        <label class="form-label" for="apellidos">apellidos:</label>
-                        <input class="form-control"  type="text" name="apellidos" id="apellidos" required>
-                        <br>
-                        <label class="form-label" for="edad">edad:</label>
-                        <input class="form-control"  type="number" name="edad" id="edad" required>
-                        <br>
-                        <label class="form-label" for="matricula">matricula:</label>
-                        <input class="form-control"  type="text" name="matricula" id="matricula" required>
-                        <br>
-                        <label class="form-label" for="foto">foto:</label>
-                        <input class="form-control"  type="text" name="foto" id="foto" required>
-                        <br>
-                        <button class="btn btn-primary" type="submit">Registrar persona</button>
-                    </form>
-                </div>
-                <div class="col">
-                    <%
-                        List<Persona> personas = (List<Persona>) request.getSession().getAttribute("personas");
-                        if(personas == null){
-                    %>
-                    <h3>No hay personas en la BD</h3>
-                    <% } else { %>
-                    <table>
+                    <label class="form-label" for="matricula">Matrícula:</label>
+                    <input class="form-control mb-2" type="text" name="matricula" id="matricula" required>
+
+                    <label class="form-label" for="nombre">Nombre:</label>
+                    <input class="form-control mb-2" type="text" name="nombre" id="nombre" required>
+
+                    <label class="form-label" for="apellidos">Apellidos:</label>
+                    <input class="form-control mb-2" type="text" name="apellidos" id="apellidos" required>
+
+                    <label class="form-label" for="edad">Edad:</label>
+                    <input class="form-control mb-2" type="number" name="edad" id="edad" required>
+
+                    <label class="form-label" for="foto">Foto (URL):</label>
+                    <input class="form-control mb-3" type="text" name="foto" id="foto" required>
+
+                    <button class="btn btn-primary" id="btnSubmit" type="submit">Registrar persona</button>
+                    <button class="btn btn-secondary mt-2 d-none" id="btnCancelar" type="button" onclick="cancelarEdicion()">Cancelar</button>
+                </form>
+            </div>
+
+            <div class="col-md-8">
+                <%
+                    List<Persona> personas = (List<Persona>) session.getAttribute("personas");
+                    if (personas == null || personas.isEmpty()) {
+                %>
+                <h3>No hay personas en la BD</h3>
+                <% } else { %>
+                <table class="table table-striped border">
+                    <thead>
                         <tr>
+                            <th>Matrícula</th>
                             <th>Nombre</th>
-                            <th>Apellido</th>
                             <th>Edad</th>
-                            <th>Matricula</th>
                             <th>Foto</th>
-                            <th>Es_Mayor</th>
+                            <th>Acciones</th>
                         </tr>
-                        <%
-                            for(Persona p: personas){
-                        %>
+                    </thead>
+                    <tbody>
+                        <% for (Persona p : personas) { %>
                         <tr>
-                            <td><%=p.getNombre()%></td>
-                            <td><%=p.getApellidos()%></td>
-                            <td><%=p.getEdad()%></td>
                             <td><%=p.getMatricula()%></td>
-                            <td><img src="<%=p.getFoto()%>" width="50" /></td>
-                            <td><%=p.getEsMayor()%></td>
+                            <td><%=p.getNombre()%> <%=p.getApellidos()%></td>
+                            <td><%=p.getEdad()%> (<%=p.getEsMayor()%>)</td>
+                            <td><img src="<%=p.getFoto()%>" width="40" alt="Foto"/></td>
+                            <td>
+                                <button class="btn btn-sm btn-warning"
+                                        onclick="editar('<%=p.getMatricula()%>','<%=p.getNombre()%>','<%=p.getApellidos()%>',<%=p.getEdad()%>,'<%=p.getFoto()%>')">
+                                    Editar
+                                </button>
+                                <a href="persona?action=delete&matricula=<%=p.getMatricula()%>"
+                                   class="btn btn-sm btn-danger"
+                                   onclick="return confirm('¿Seguro de eliminar?')">
+                                    Eliminar
+                                </a>
+                            </td>
                         </tr>
                         <% } %>
-                    </table>
-                    <%}%>
-                </div>
+                    </tbody>
+                </table>
+                <% } %>
             </div>
         </div>
-
     </main>
 
-<script src="assets/js/bootstrap.js"></script>
+<script>
+    function editar(matricula, nombre, apellidos, edad, foto) {
+        document.getElementById('action').value = 'update';
+        document.getElementById('matricula').value = matricula;
+        document.getElementById('matricula').readOnly = true;
+        document.getElementById('nombre').value = nombre;
+        document.getElementById('apellidos').value = apellidos;
+        document.getElementById('edad').value = edad;
+        document.getElementById('foto').value = foto;
+
+        document.getElementById('btnSubmit').innerText = 'Actualizar persona';
+        document.getElementById('btnSubmit').className = 'btn btn-warning';
+        document.getElementById('btnCancelar').classList.remove('d-none');
+    }
+
+    function cancelarEdicion() {
+        document.getElementById('personaForm').reset();
+        document.getElementById('action').value = 'create';
+        document.getElementById('matricula').readOnly = false;
+
+        document.getElementById('btnSubmit').innerText = 'Registrar persona';
+        document.getElementById('btnSubmit').className = 'btn btn-primary';
+        document.getElementById('btnCancelar').classList.add('d-none');
+    }
+</script>
 </body>
 </html>
