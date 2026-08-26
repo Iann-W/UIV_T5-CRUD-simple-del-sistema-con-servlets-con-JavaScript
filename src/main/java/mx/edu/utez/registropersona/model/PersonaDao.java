@@ -1,8 +1,5 @@
 package mx.edu.utez.registropersona.model;
 
-import mx.edu.utez.registropersona.utils.LectorCSV;
-import mx.edu.utez.registropersona.utils.RegistroPersona;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,85 +10,89 @@ import java.util.List;
 
 public class PersonaDao {
 
-    public boolean createPersona(Persona p, String ruta){
-        RegistroPersona.escribirNuevaLinea(
-                ruta,
-                p.getNombre()+","+p.getApellidos()+","+p.getEdad()+","
-                        +p.getMatricula()+","+p.getFoto()+","+p.getEsMayor()
-        );
-        return true;
-    }
-
-    public List<Persona> readPersonas(String ruta){
+    public List<Persona> readPersonas(String ruta) {
         List<Persona> personas = new ArrayList<>();
-        List<String[]> lineas = LectorCSV.leerArchivoCSV(ruta);
+        try {
+            Path path = Paths.get(ruta);
+            if (!Files.exists(path)) return personas;
 
-        if (lineas == null || lineas.isEmpty()) return personas;
+            List<String> lineas = Files.readAllLines(path);
+            for (int i = 0; i < lineas.size(); i++) {
+                if (i == 0) continue; // Saltar el encabezado del CSV
+                String linea = lineas.get(i).trim();
+                if (linea.isEmpty()) continue;
 
-        for (int i = 1; i < lineas.size(); i++) {
-            String[] fila = lineas.get(i);
-            if (fila == null || fila.length < 6) continue;
-
-            try {
-                Persona p = new Persona();
-                p.setNombre(fila[0] != null ? fila[0].trim() : "");
-                p.setApellidos(fila[1] != null ? fila[1].trim() : "");
-                p.setEdad(Integer.parseInt(fila[2].trim()));
-                p.setMatricula(fila[3] != null ? fila[3].trim() : "");
-                p.setFoto(fila[4] != null ? fila[4].trim() : "");
-                p.setEsMayor(fila[5] != null ? fila[5].trim() : "");
-                personas.add(p);
-            } catch (Exception ignored) {}
+                String[] datos = linea.split(",");
+                if (datos.length >= 6) {
+                    Persona p = new Persona();
+                    p.setNombre(datos[0].trim());
+                    p.setApellidos(datos[1].trim());
+                    try {
+                        p.setEdad(Integer.parseInt(datos[2].trim()));
+                    } catch (NumberFormatException e) {
+                        p.setEdad(0);
+                    }
+                    p.setMatricula(datos[3].trim());
+                    p.setFoto(datos[4].trim());
+                    p.setEsMayor(datos[5].trim());
+                    personas.add(p);
+                }
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
         }
         return personas;
     }
 
-    public boolean updatePersona(Persona pActualizada, String ruta) {
-        List<Persona> lista = readPersonas(ruta);
-        List<String> lineasNuevas = new ArrayList<>();
-        lineasNuevas.add("nombre,apellidos,edad,matricula,foto,es_mayor");
+    public boolean createPersona(Persona p, String ruta) {
+        try {
+            String linea = "\n" + p.getNombre() + "," + p.getApellidos() + "," + p.getEdad() + "," +
+                    p.getMatricula() + "," + p.getFoto() + "," + p.getEsMayor();
+            Files.write(Paths.get(ruta), linea.getBytes(), StandardOpenOption.APPEND);
+            return true;
+        } catch (IOException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
 
-        for (Persona p : lista) {
-            if (p.getMatricula().equals(pActualizada.getMatricula())) {
-                lineasNuevas.add(pActualizada.getNombre() + "," + pActualizada.getApellidos() + "," +
-                        pActualizada.getEdad() + "," + pActualizada.getMatricula() + "," +
-                        pActualizada.getFoto() + "," + pActualizada.getEsMayor());
-            } else {
-                lineasNuevas.add(p.getNombre() + "," + p.getApellidos() + "," +
-                        p.getEdad() + "," + p.getMatricula() + "," +
-                        p.getFoto() + "," + p.getEsMayor());
+    public boolean updatePersona(Persona p, String ruta) {
+        List<Persona> lista = readPersonas(ruta);
+        boolean encontrado = false;
+
+        for (int i = 0; i < lista.size(); i++) {
+            if (lista.get(i).getMatricula().equalsIgnoreCase(p.getMatricula())) {
+                lista.set(i, p);
+                encontrado = true;
+                break;
             }
         }
-        guardarEnArchivo(ruta, lineasNuevas);
-        return true;
+
+        if (encontrado) {
+            reescribirCSV(lista, ruta);
+        }
+        return encontrado;
     }
 
     public boolean deletePersona(String matricula, String ruta) {
         List<Persona> lista = readPersonas(ruta);
-        List<String> lineasNuevas = new ArrayList<>();
-        lineasNuevas.add("nombre,apellidos,edad,matricula,foto,es_mayor");
+        boolean borrado = lista.removeIf(p -> p.getMatricula().equalsIgnoreCase(matricula));
 
-        for (Persona p : lista) {
-            if (!p.getMatricula().equals(matricula)) {
-                lineasNuevas.add(p.getNombre() + "," + p.getApellidos() + "," +
-                        p.getEdad() + "," + p.getMatricula() + "," +
-                        p.getFoto() + "," + p.getEsMayor());
-            }
+        if (borrado) {
+            reescribirCSV(lista, ruta);
         }
-        guardarEnArchivo(ruta, lineasNuevas);
-        return true;
+        return borrado;
     }
 
-    // Método propio sin depender de RegistroPersona para evitar errores de compilador
-    private void guardarEnArchivo(String rutaArchivo, List<String> lineas) {
-        Path ruta = Paths.get(rutaArchivo);
+    private void reescribirCSV(List<Persona> lista, String ruta) {
         try {
-            Files.write(
-                    ruta,
-                    lineas,
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.TRUNCATE_EXISTING
-            );
+            List<String> lineas = new ArrayList<>();
+            lineas.add("nombre,apellidos,edad,matricula,foto,es_mayor");
+            for (Persona p : lista) {
+                lineas.add(p.getNombre() + "," + p.getApellidos() + "," + p.getEdad() + "," +
+                        p.getMatricula() + "," + p.getFoto() + "," + p.getEsMayor());
+            }
+            Files.write(Paths.get(ruta), lineas);
         } catch (IOException e) {
             e.printStackTrace();
         }

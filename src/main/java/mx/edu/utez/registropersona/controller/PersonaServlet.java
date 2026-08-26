@@ -1,64 +1,79 @@
 package mx.edu.utez.registropersona.controller;
 
+import com.google.gson.Gson;
+import mx.edu.utez.registropersona.model.Persona;
+import mx.edu.utez.registropersona.model.PersonaDao;
+
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import mx.edu.utez.registropersona.model.Persona;
-import mx.edu.utez.registropersona.model.PersonaDao;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.List;
 
-@WebServlet(name = "PersonaServlet", value = "/persona")
+@WebServlet(name = "PersonaServlet", value = "/PersonaServlet")
 public class PersonaServlet extends HttpServlet {
+
+    private final PersonaDao personaDao = new PersonaDao();
+    private final Gson gson = new Gson();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        String action = req.getParameter("action");
+        resp.setContentType("application/json");
+        resp.setCharacterEncoding("UTF-8");
+
         String rutaBD = req.getServletContext().getRealPath("/") + "/BD_personas.csv";
-        PersonaDao dao = new PersonaDao();
+        List<Persona> lista = personaDao.readPersonas(rutaBD);
 
-        if ("delete".equals(action)) {
-            String matricula = req.getParameter("matricula");
-            dao.deletePersona(matricula, rutaBD);
-            resp.sendRedirect("persona");
-            return;
-        }
-
-        List<Persona> personas = dao.readPersonas(rutaBD);
-        req.getSession().setAttribute("personas", personas);
-        resp.sendRedirect("index.jsp");
+        // Retorna la lista en JSON
+        resp.getWriter().write(gson.toJson(lista));
     }
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-        String action = req.getParameter("action");
+        req.setCharacterEncoding("UTF-8");
+        resp.setContentType("application/json");
+        resp.setCharacterEncoding("UTF-8");
+
         String rutaBD = req.getServletContext().getRealPath("/") + "/BD_personas.csv";
-        PersonaDao dao = new PersonaDao();
 
-        String nombre = req.getParameter("nombre");
-        String apellidos = req.getParameter("apellidos");
-        String matricula = req.getParameter("matricula");
-        String foto = req.getParameter("foto");
-        int edad = Integer.parseInt(req.getParameter("edad"));
-        String esMayorDeEdad = edad >= 18 ? "si" : "no";
-
-        Persona p = new Persona();
-        p.setNombre(nombre);
-        p.setApellidos(apellidos);
-        p.setEdad(edad);
-        p.setMatricula(matricula);
-        p.setFoto(foto);
-        p.setEsMayor(esMayorDeEdad);
-
-        if ("update".equals(action)) {
-            dao.updatePersona(p, rutaBD);
-        } else {
-            dao.createPersona(p, rutaBD);
+        // Leer JSON enviado en el cuerpo de la petición (request body)
+        StringBuilder sb = new StringBuilder();
+        BufferedReader reader = req.getReader();
+        String line;
+        while ((line = reader.readLine()) != null) {
+            sb.append(line);
         }
 
-        resp.sendRedirect("persona");
+        // Convertir JSON a objeto Java
+        PeticionPersona peticion = gson.fromJson(sb.toString(), PeticionPersona.class);
+        boolean exito = false;
+
+        if (peticion != null) {
+            Persona p = peticion.persona;
+            switch (peticion.action) {
+                case "create":
+                    exito = personaDao.createPersona(p, rutaBD);
+                    break;
+                case "update":
+                    exito = personaDao.updatePersona(p, rutaBD);
+                    break;
+                case "delete":
+                    exito = personaDao.deletePersona(peticion.matricula, rutaBD);
+                    break;
+            }
+        }
+
+        resp.getWriter().write("{\"success\": " + exito + "}");
+    }
+
+    // Clase auxiliar para mapear el JSON entrante
+    private static class PeticionPersona {
+        String action;
+        Persona persona;
+        String matricula;
     }
 }
